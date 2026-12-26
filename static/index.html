@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Whisper v6-ultra-pro | Synced Word Transcription</title>
+  <link rel="stylesheet" href="/static/styles.css?v=5" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">ASR</div>
+        <div>
+          <h1>Whisper <span>v6-ultra-pro</span></h1>
+          <p class="subtitle">Hinglish / Hindi LoRA + Silero VAD • Word-Synced Playback</p>
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Upload Card -->
+      <section class="card upload-card">
+        <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload audio file">
+          <input id="audioFileInput" type="file" accept="audio/*,video/*" hidden />
+          <div class="drop-icon">🎙️</div>
+          <div class="drop-text">
+            <strong>Drop an audio file here</strong> or <span class="link-like">browse</span>
+          </div>
+          <div id="selectedFileInfo" class="file-info">Supports .m4a, .wav, .mp3, .ogg, .flac, .webm</div>
+        </div>
+
+        <div class="options-row">
+          <span class="hint-text">Auto-transcribes on upload. Click any word below to jump to that moment.</span>
+          <button id="transcribeBtn" class="btn btn-primary" type="button" disabled>
+            Re-transcribe
+          </button>
+        </div>
+
+        <div id="progressBarWrap" class="progress-wrap hidden">
+          <div class="spinner"></div>
+          <span id="progressText">Transcribing audio with v6-ultra-pro...</span>
+        </div>
+
+        <div id="errorBanner" class="banner banner-error hidden"></div>
+      </section>
+
+      <!-- Synced Audio Player -->
+      <section id="playerCard" class="card player-card hidden">
+        <audio id="audioPlayer" preload="metadata"></audio>
+        <div class="player-controls">
+          <button id="playPauseBtn" class="btn btn-play" type="button" aria-label="Play or Pause">
+            ▶ Play
+          </button>
+
+          <div class="timeline-wrap">
+            <span id="currentTime" class="time-code">00:00</span>
+            <input id="seekSlider" type="range" min="0" max="100" step="0.01" value="0" />
+            <span id="totalTime" class="time-code">00:00</span>
+          </div>
+
+          <select id="speedSelect" class="speed-select" aria-label="Playback speed">
+            <option value="0.75">0.75x</option>
+            <option value="1" selected>1.0x</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- Paragraph Transcript Output -->
+      <section id="transcriptCard" class="card transcript-card hidden">
+        <div class="transcript-header">
+          <div>
+            <h2>Transcript</h2>
+            <p id="metaStats" class="meta-stats"></p>
+          </div>
+          <div class="export-actions">
+            <button id="copyTextBtn" class="btn btn-secondary" type="button">Copy Text</button>
+            <button id="downloadTxtBtn" class="btn btn-secondary" type="button">.TXT</button>
+            <button id="downloadSrtBtn" class="btn btn-secondary" type="button">.SRT</button>
+            <button id="downloadJsonBtn" class="btn btn-secondary" type="button">.JSON</button>
+          </div>
+        </div>
+
+        <div id="transcriptParagraph" class="transcript-paragraph"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js?v=5"></script>
+</body>
+</html>

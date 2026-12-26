@@ -1,0 +1,16 @@
+{
+  "run": "whisper-tiny-hindi-lora-v6-ultra-pro",
+  "subset": "agarwalayushi/hinglish",
+  "parent": "v6-ultra",
+  "model_name": "v6-ultra-pro",
+  "parent_adapter_sha": "b73fb254aa02516e",
+  "base_model": "collabora/whisper-tiny-hindi",
+  "learn_timestamps": false,
+  "decode_with": "return_timestamps=False",
+  "train_rows": 10000,
+  "learning_rate": 0.0001,
+  "epochs": 8,
+  "validation_split": false,
+  "dataset_name": "agarwalayushi/hinglish",
+  "random_seed": 42
+}

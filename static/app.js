@@ -1,0 +1,296 @@
+const dropZone = document.getElementById("dropZone");
+const audioFileInput = document.getElementById("audioFileInput");
+const selectedFileInfo = document.getElementById("selectedFileInfo");
+const transcribeBtn = document.getElementById("transcribeBtn");
+
+const progressBarWrap = document.getElementById("progressBarWrap");
+const progressText = document.getElementById("progressText");
+const errorBanner = document.getElementById("errorBanner");
+
+const playerCard = document.getElementById("playerCard");
+const audioPlayer = document.getElementById("audioPlayer");
+const playPauseBtn = document.getElementById("playPauseBtn");
+const seekSlider = document.getElementById("seekSlider");
+const currentTimeEl = document.getElementById("currentTime");
+const totalTimeEl = document.getElementById("totalTime");
+const speedSelect = document.getElementById("speedSelect");
+
+const transcriptCard = document.getElementById("transcriptCard");
+const metaStats = document.getElementById("metaStats");
+const transcriptParagraph = document.getElementById("transcriptParagraph");
+
+const copyTextBtn = document.getElementById("copyTextBtn");
+const downloadTxtBtn = document.getElementById("downloadTxtBtn");
+const downloadSrtBtn = document.getElementById("downloadSrtBtn");
+const downloadJsonBtn = document.getElementById("downloadJsonBtn");
+
+let selectedFile = null;
+let audioObjectUrl = null;
+let lastResult = null;
+let activeWordId = -1;
+let wordEls = [];
+let rafId = null;
+
+function formatTime(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "00:00";
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function setBanner(el, msg) {
+  if (!msg) {
+    el.classList.add("hidden");
+    el.textContent = "";
+  } else {
+    el.textContent = msg;
+    el.classList.remove("hidden");
+  }
+}
+
+function handleFileSelection(file) {
+  if (!file) return;
+  selectedFile = file;
+  const mb = (file.size / (1024 * 1024)).toFixed(2);
+  selectedFileInfo.textContent = `Selected: ${file.name} (${mb} MB)`;
+  transcribeBtn.disabled = false;
+
+  if (audioObjectUrl) URL.revokeObjectURL(audioObjectUrl);
+  audioObjectUrl = URL.createObjectURL(file);
+  audioPlayer.src = audioObjectUrl;
+  audioPlayer.playbackRate = Number(speedSelect.value);
+  playerCard.classList.remove("hidden");
+  playPauseBtn.textContent = "▶ Play";
+
+  runTranscription();
+}
+
+dropZone.addEventListener("click", () => audioFileInput.click());
+dropZone.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    audioFileInput.click();
+  }
+});
+
+audioFileInput.addEventListener("change", (e) => {
+  if (e.target.files?.[0]) handleFileSelection(e.target.files[0]);
+});
+
+dropZone.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  dropZone.classList.add("dragover");
+});
+
+dropZone.addEventListener("dragleave", () => {
+  dropZone.classList.remove("dragover");
+});
+
+dropZone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropZone.classList.remove("dragover");
+  if (e.dataTransfer.files?.[0]) handleFileSelection(e.dataTransfer.files[0]);
+});
+
+async function runTranscription() {
+  if (!selectedFile) return;
+
+  setBanner(errorBanner, "");
+  progressBarWrap.classList.remove("hidden");
+  progressText.textContent = "Uploading and transcribing with v6-ultra-pro...";
+  transcribeBtn.disabled = true;
+
+  const formData = new FormData();
+  formData.append("file", selectedFile);
+
+  try {
+    const res = await fetch("/api/v1/transcribe", {
+      method: "POST",
+      body: formData,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.detail || `Request failed (${res.status})`);
+    }
+
+    lastResult = data;
+    renderParagraph(data);
+  } catch (err) {
+    setBanner(errorBanner, err.message || "Transcription failed.");
+  } finally {
+    progressBarWrap.classList.add("hidden");
+    transcribeBtn.disabled = false;
+  }
+}
+
+transcribeBtn.addEventListener("click", runTranscription);
+
+function renderParagraph(data) {
+  transcriptCard.classList.remove("hidden");
+  const words = data.words || [];
+  metaStats.textContent = `Model: ${data.model} • Audio: ${data.audio_duration_s}s • Processed in ${data.processing_time_s}s • ${words.length} words`;
+
+  transcriptParagraph.innerHTML = "";
+  wordEls = [];
+  activeWordId = -1;
+
+  if (!words.length) {
+    transcriptParagraph.innerHTML = `<span class="file-info">No speech detected.</span>`;
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  words.forEach((w, idx) => {
+    const span = document.createElement("span");
+    span.className = "word-token";
+    span.dataset.id = String(w.id);
+    span.textContent = w.word;
+    span.title = `${formatTime(w.start)} → ${formatTime(w.end)}`;
+
+    span.addEventListener("click", () => {
+      audioPlayer.currentTime = w.start;
+      if (audioPlayer.paused) {
+        audioPlayer.play();
+      }
+      syncWordHighlight(w.start);
+    });
+
+    wordEls.push(span);
+    frag.appendChild(span);
+    if (idx < words.length - 1) {
+      frag.appendChild(document.createTextNode(" "));
+    }
+  });
+
+  transcriptParagraph.appendChild(frag);
+}
+
+function syncWordHighlight(now) {
+  if (!lastResult || !lastResult.words || !lastResult.words.length) return;
+  const words = lastResult.words;
+
+  let matchIdx = -1;
+  for (let i = 0; i < words.length; i++) {
+    if (now >= words[i].start && now <= words[i].end) {
+      matchIdx = i;
+      break;
+    }
+  }
+
+  if (matchIdx === activeWordId) return;
+
+  if (activeWordId !== -1 && wordEls[activeWordId]) {
+    wordEls[activeWordId].classList.remove("active");
+  }
+
+  for (let i = 0; i < wordEls.length; i++) {
+    if (words[i].end < now) {
+      wordEls[i].classList.add("spoken");
+    } else {
+      wordEls[i].classList.remove("spoken");
+    }
+  }
+
+  activeWordId = matchIdx;
+  if (activeWordId !== -1 && wordEls[activeWordId]) {
+    const el = wordEls[activeWordId];
+    el.classList.remove("spoken");
+    el.classList.add("active");
+    el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+}
+
+function tickPlayback() {
+  currentTimeEl.textContent = formatTime(audioPlayer.currentTime);
+  if (audioPlayer.duration) {
+    seekSlider.value = String(audioPlayer.currentTime);
+  }
+  syncWordHighlight(audioPlayer.currentTime);
+  if (!audioPlayer.paused && !audioPlayer.ended) {
+    rafId = requestAnimationFrame(tickPlayback);
+  }
+}
+
+playPauseBtn.addEventListener("click", () => {
+  if (!audioPlayer.src) return;
+  if (audioPlayer.paused) {
+    audioPlayer.play();
+  } else {
+    audioPlayer.pause();
+  }
+});
+
+audioPlayer.addEventListener("loadedmetadata", () => {
+  seekSlider.max = String(audioPlayer.duration || 0);
+  totalTimeEl.textContent = formatTime(audioPlayer.duration);
+});
+
+audioPlayer.addEventListener("play", () => {
+  playPauseBtn.textContent = "⏸ Pause";
+  cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(tickPlayback);
+});
+
+audioPlayer.addEventListener("pause", () => {
+  playPauseBtn.textContent = "▶ Play";
+  cancelAnimationFrame(rafId);
+});
+
+audioPlayer.addEventListener("ended", () => {
+  playPauseBtn.textContent = "▶ Play";
+  cancelAnimationFrame(rafId);
+  syncWordHighlight(audioPlayer.duration || 0);
+});
+
+audioPlayer.addEventListener("timeupdate", () => {
+  currentTimeEl.textContent = formatTime(audioPlayer.currentTime);
+  seekSlider.value = String(audioPlayer.currentTime);
+  syncWordHighlight(audioPlayer.currentTime);
+});
+
+seekSlider.addEventListener("input", () => {
+  const t = Number(seekSlider.value);
+  audioPlayer.currentTime = t;
+  currentTimeEl.textContent = formatTime(t);
+  syncWordHighlight(t);
+});
+
+speedSelect.addEventListener("change", () => {
+  audioPlayer.playbackRate = Number(speedSelect.value);
+});
+
+function downloadBlob(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+copyTextBtn.addEventListener("click", async () => {
+  if (!lastResult) return;
+  await navigator.clipboard.writeText(lastResult.full_text || "");
+  copyTextBtn.textContent = "Copied!";
+  setTimeout(() => (copyTextBtn.textContent = "Copy Text"), 1500);
+});
+
+downloadTxtBtn.addEventListener("click", () => {
+  if (!lastResult) return;
+  downloadBlob(lastResult.full_text || "", "transcript.txt", "text/plain;charset=utf-8");
+});
+
+downloadSrtBtn.addEventListener("click", () => {
+  if (!lastResult) return;
+  downloadBlob(lastResult.srt || "", "transcript.srt", "text/plain;charset=utf-8");
+});
+
+downloadJsonBtn.addEventListener("click", () => {
+  if (!lastResult) return;
+  downloadBlob(
+    JSON.stringify(lastResult, null, 2),
+    "transcript.json",
+    "application/json;charset=utf-8"
+  );
+});
