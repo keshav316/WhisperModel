@@ -104,29 +104,29 @@ async def transcribe_audio(
     suffix = Path(file.filename).suffix or ".audio"
     max_bytes = settings.max_upload_mb * 1024 * 1024 if settings.max_upload_mb > 0 else 0
 
-    with tempfile.TemporaryDirectory() as tmpdir:
-        input_path = Path(tmpdir) / f"upload{suffix}"
-        total_bytes = 0
-        with open(input_path, "wb") as out_file:
-            while True:
-                chunk = await file.read(1024 * 1024)
-                if not chunk:
-                    break
-                total_bytes += len(chunk)
-                if max_bytes and total_bytes > max_bytes:
-                    raise HTTPException(
-                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                        detail=f"File exceeds {settings.max_upload_mb} MB limit.",
-                    )
-                out_file.write(chunk)
+    try:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            input_path = Path(tmpdir) / f"upload{suffix}"
+            total_bytes = 0
+            with open(input_path, "wb") as out_file:
+                while True:
+                    chunk = await file.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total_bytes += len(chunk)
+                    if max_bytes and total_bytes > max_bytes:
+                        raise HTTPException(
+                            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                            detail=f"File exceeds {settings.max_upload_mb} MB limit.",
+                        )
+                    out_file.write(chunk)
 
-        if total_bytes == 0:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Uploaded audio file is empty.",
-            )
+            if total_bytes == 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Uploaded audio file is empty.",
+                )
 
-        try:
             result = await run_in_threadpool(
                 transcription_service.transcribe_file,
                 input_path,
@@ -135,19 +135,23 @@ async def transcribe_audio(
             )
             result["filename"] = file.filename
             return result
-        except ValueError as exc:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-        except Exception as exc:
-            logger.exception("Transcription error: %s", exc)
-            if isinstance(exc, RuntimeError) and "cuda" in str(exc).lower():
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail=(
-                        "GPU transcription failed and the automatic CPU retry also failed. "
-                        "Restart the server to reset the CUDA device, then try again."
-                    ),
-                ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Transcription error: %s", exc)
+        if isinstance(exc, RuntimeError) and "cuda" in str(exc).lower():
             raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Transcription failed: {exc}",
-            )
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    "GPU transcription failed and the automatic CPU retry also failed. "
+                    "Restart the server to reset the CUDA device, then try again."
+                ),
+            ) from exc
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Transcription failed: {exc}",
+        )
+    finally:
+        await file.close()

@@ -30,6 +30,8 @@ const downloadJsonBtn = document.getElementById("downloadJsonBtn");
 let selectedFile = null;
 let audioObjectUrl = null;
 let lastResult = null;
+let transcriptionController = null;
+let transcriptionRequestId = 0;
 let activeWordId = -1;
 let wordEls = [];
 let rafId = null;
@@ -51,8 +53,31 @@ function setBanner(el, msg) {
   }
 }
 
+function clearPreviousSelection() {
+  // Stop the old request and prevent its late response replacing the new file's UI.
+  transcriptionRequestId += 1;
+  transcriptionController?.abort();
+  transcriptionController = null;
+
+  lastResult = null;
+  wordEls = [];
+  activeWordId = -1;
+  transcriptParagraph.replaceChildren();
+  transcriptCard.classList.add("hidden");
+  setBanner(errorBanner, "");
+  progressBarWrap.classList.add("hidden");
+
+  audioPlayer.pause();
+  audioPlayer.removeAttribute("src");
+  audioPlayer.load();
+  if (audioObjectUrl) URL.revokeObjectURL(audioObjectUrl);
+  audioObjectUrl = null;
+  playerCard.classList.add("hidden");
+}
+
 function handleFileSelection(file) {
   if (!file) return;
+  clearPreviousSelection();
   selectedFile = file;
   const mb = (file.size / (1024 * 1024)).toFixed(2);
   selectedFileInfo.textContent = `Selected: ${file.name} (${mb} MB)`;
@@ -77,7 +102,10 @@ dropZone.addEventListener("keydown", (e) => {
 });
 
 audioFileInput.addEventListener("change", (e) => {
-  if (e.target.files?.[0]) handleFileSelection(e.target.files[0]);
+  const file = e.target.files?.[0];
+  // Let the same file be selected again after it has been replaced.
+  e.target.value = "";
+  if (file) handleFileSelection(file);
 });
 
 dropZone.addEventListener("dragover", (e) => {
@@ -98,6 +126,11 @@ dropZone.addEventListener("drop", (e) => {
 async function runTranscription() {
   if (!selectedFile) return;
 
+  transcriptionController?.abort();
+  const controller = new AbortController();
+  transcriptionController = controller;
+  const requestId = ++transcriptionRequestId;
+
   const threshold = Number(thresholdSlider.value);
 
   setBanner(errorBanner, "");
@@ -113,6 +146,7 @@ async function runTranscription() {
     const res = await fetch("/api/v1/transcribe", {
       method: "POST",
       body: formData,
+      signal: controller.signal,
     });
     const responseBody = await res.text();
     let data = {};
@@ -130,13 +164,20 @@ async function runTranscription() {
       throw new Error(data.detail || `Request failed (${res.status})`);
     }
 
-    lastResult = data;
-    renderParagraph(data);
+    if (requestId === transcriptionRequestId) {
+      lastResult = data;
+      renderParagraph(data);
+    }
   } catch (err) {
-    setBanner(errorBanner, err.message || "Transcription failed.");
+    if (err.name !== "AbortError" && requestId === transcriptionRequestId) {
+      setBanner(errorBanner, err.message || "Transcription failed.");
+    }
   } finally {
-    progressBarWrap.classList.add("hidden");
-    transcribeBtn.disabled = false;
+    if (requestId === transcriptionRequestId) {
+      progressBarWrap.classList.add("hidden");
+      transcribeBtn.disabled = false;
+      transcriptionController = null;
+    }
   }
 }
 
