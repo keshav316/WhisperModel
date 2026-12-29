@@ -1,4 +1,4 @@
-"""FastAPI application for Whisper v6-ultra-pro transcription and pyannote diarization."""
+"""FastAPI application for Whisper v6-ultra-pro transcription."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ STATIC_DIR = BASE_DIR / "static"
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Preload Whisper v6-ultra-pro, Silero VAD, and pyannote on startup."""
+    """Preload the quantized v6 model on startup."""
     try:
         transcription_service.load()
     except Exception as exc:
@@ -39,8 +39,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(
     title="Whisper v6-ultra-pro Transcription API",
     description=(
-        "Speech-to-text API powered by fine-tuned Whisper-tiny LoRA "
-        "(v6-ultra-pro) and Silero VAD chunking."
+        "Speech-to-text API powered by the fine-tuned v6-ultra-pro Whisper-tiny model."
     ),
     version="1.0.0",
     lifespan=lifespan,

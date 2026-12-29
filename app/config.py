@@ -16,16 +16,17 @@ load_dotenv(BASE_DIR / ".env")
 class Settings:
     """Immutable runtime settings for the transcription service."""
 
-    hf_token: str = os.getenv("HF_TOKEN", "").strip()
-    models_dir: Path = Path(os.getenv("MODELS_DIR", str(BASE_DIR / "models")))
     default_model: str = "whisper-tiny-hindi-lora-v6-ultra-pro"
+    base_model_id: str = "collabora/whisper-tiny-hindi"
+    ct2_model_dir: Path = Path(
+        os.getenv("CT2_MODEL_DIR", str(BASE_DIR / "models" / "v6-ct2-int8"))
+    )
     sample_rate: int = 16000
-    max_chunk_s: float = float(os.getenv("MAX_CHUNK_S", "12.0"))
-    merge_gap_s: float = float(os.getenv("MERGE_GAP_S", "0.6"))
     vad_threshold: float = float(os.getenv("VAD_THRESHOLD", "0.35"))
     min_silence_ms: int = int(os.getenv("MIN_SILENCE_MS", "300"))
     speech_pad_ms: int = int(os.getenv("SPEECH_PAD_MS", "200"))
-    num_beams: int = int(os.getenv("NUM_BEAMS", "5"))
+    num_beams: int = int(os.getenv("NUM_BEAMS", "1"))
+    cpu_threads: int = int(os.getenv("CPU_THREADS", "1"))
     max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "0"))
 
 
