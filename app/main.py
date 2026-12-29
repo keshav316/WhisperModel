@@ -6,8 +6,9 @@ import logging
 import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Optional
 
-from fastapi import FastAPI, File, HTTPException, UploadFile, status
+from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -66,18 +67,31 @@ async def serve_ui() -> FileResponse:
 
 
 @app.get("/api/v1/health")
-async def health() -> dict:
+async def health(response: Response) -> dict:
     """Health and readiness check."""
+    loaded = transcription_service.is_loaded
+    response.status_code = status.HTTP_200_OK if loaded else status.HTTP_503_SERVICE_UNAVAILABLE
     return {
-        "status": "ok",
-        "model": "v6-ultra-pro",
-        "models_loaded": transcription_service.is_loaded,
+        "status": "ok" if loaded else "model_not_ready",
+        "default_model": settings.default_model,
+        "models_loaded": loaded,
+    }
+
+
+@app.get("/api/v1/models")
+async def list_models() -> dict:
+    """List all available fine-tuned Whisper LoRA models."""
+    return {
+        "default": settings.default_model,
+        "models": transcription_service.list_available_models(),
     }
 
 
 @app.post("/api/v1/transcribe")
 async def transcribe_audio(
     file: UploadFile = File(..., description="Audio file to transcribe (m4a, wav, mp3, ogg, flac, webm)"),
+    model_name: Optional[str] = Form(default=None, description="Model ID to use (from /api/v1/models)"),
+    confidence_threshold: float = Form(default=0.5, ge=0.0, le=1.0, description="Minimum word confidence (0.0 to 1.0)"),
 ) -> dict:
     """Transcribe an uploaded audio file with paragraph text and word-level timestamps."""
     if not file.filename:
@@ -112,13 +126,25 @@ async def transcribe_audio(
             )
 
         try:
-            result = transcription_service.transcribe_file(input_path=input_path)
+            result = transcription_service.transcribe_file(
+                input_path=input_path,
+                model_name=model_name,
+                confidence_threshold=confidence_threshold,
+            )
             result["filename"] = file.filename
             return result
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
         except Exception as exc:
             logger.exception("Transcription error: %s", exc)
+            if isinstance(exc, RuntimeError) and "cuda" in str(exc).lower():
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=(
+                        "GPU transcription failed and the automatic CPU retry also failed. "
+                        "Restart the server to reset the CUDA device, then try again."
+                    ),
+                ) from exc
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Transcription failed: {exc}",

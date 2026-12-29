@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: transcribe-finetuned-model
+    runtime: docker
+    plan: 1c-2g
+    region: singapore
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: HF_HOME
+        value: /tmp/huggingface
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: MKL_NUM_THREADS
+        value: "1"

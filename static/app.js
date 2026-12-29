@@ -1,6 +1,9 @@
 const dropZone = document.getElementById("dropZone");
 const audioFileInput = document.getElementById("audioFileInput");
 const selectedFileInfo = document.getElementById("selectedFileInfo");
+const thresholdSlider = document.getElementById("thresholdSlider");
+const thresholdValue = document.getElementById("thresholdValue");
+const hideLowConfToggle = document.getElementById("hideLowConfToggle");
 const transcribeBtn = document.getElementById("transcribeBtn");
 
 const progressBarWrap = document.getElementById("progressBarWrap");
@@ -95,13 +98,16 @@ dropZone.addEventListener("drop", (e) => {
 async function runTranscription() {
   if (!selectedFile) return;
 
+  const threshold = Number(thresholdSlider.value);
+
   setBanner(errorBanner, "");
   progressBarWrap.classList.remove("hidden");
-  progressText.textContent = "Uploading and transcribing with v6-ultra-pro...";
+  progressText.textContent = "Transcribing with v6-ultra-pro...";
   transcribeBtn.disabled = true;
 
   const formData = new FormData();
   formData.append("file", selectedFile);
+  formData.append("confidence_threshold", String(threshold));
 
   try {
     const res = await fetch("/api/v1/transcribe", {
@@ -125,16 +131,61 @@ async function runTranscription() {
 
 transcribeBtn.addEventListener("click", runTranscription);
 
+thresholdSlider.addEventListener("input", () => {
+  const val = Number(thresholdSlider.value);
+  thresholdValue.textContent = `${Math.round(val * 100)}%`;
+  applyConfidenceFilter();
+});
+
+hideLowConfToggle.addEventListener("change", applyConfidenceFilter);
+
+function getActiveText() {
+  if (!lastResult || !lastResult.words) return "";
+  const threshold = Number(thresholdSlider.value);
+  return lastResult.words
+    .filter((w) => (w.confidence ?? 1) >= threshold)
+    .map((w) => w.word)
+    .join(" ");
+}
+
+function applyConfidenceFilter() {
+  if (!lastResult || !lastResult.words) return;
+  const threshold = Number(thresholdSlider.value);
+  const hideLow = hideLowConfToggle.checked;
+  let visibleCount = 0;
+
+  lastResult.words.forEach((w, idx) => {
+    const el = wordEls[idx];
+    if (!el) return;
+    const ok = (w.confidence ?? 1) >= threshold;
+    if (ok) {
+      visibleCount++;
+      el.classList.remove("low-conf", "hidden-word");
+    } else if (hideLow) {
+      el.classList.add("hidden-word");
+      el.classList.remove("low-conf");
+    } else {
+      el.classList.remove("hidden-word");
+      el.classList.add("low-conf");
+    }
+  });
+
+  const shortModel = lastResult.model
+    .replace("whisper-tiny-hindi-lora-", "")
+    .replace("whisper-tiny-hinglish-lora-", "");
+  metaStats.textContent = `Model: ${shortModel} • Audio: ${lastResult.audio_duration_s}s • Processed in ${lastResult.processing_time_s}s • ${visibleCount}/${lastResult.words.length} words (≥ ${Math.round(threshold * 100)}%)`;
+}
+
 function renderParagraph(data) {
   transcriptCard.classList.remove("hidden");
   const words = data.words || [];
-  metaStats.textContent = `Model: ${data.model} • Audio: ${data.audio_duration_s}s • Processed in ${data.processing_time_s}s • ${words.length} words`;
 
   transcriptParagraph.innerHTML = "";
   wordEls = [];
   activeWordId = -1;
 
   if (!words.length) {
+    metaStats.textContent = `Model: ${data.model} • Audio: ${data.audio_duration_s}s • Processed in ${data.processing_time_s}s • 0 words`;
     transcriptParagraph.innerHTML = `<span class="file-info">No speech detected.</span>`;
     return;
   }
@@ -145,7 +196,8 @@ function renderParagraph(data) {
     span.className = "word-token";
     span.dataset.id = String(w.id);
     span.textContent = w.word;
-    span.title = `${formatTime(w.start)} → ${formatTime(w.end)}`;
+    const confPct = Math.round((w.confidence ?? 1) * 100);
+    span.title = `${formatTime(w.start)} → ${formatTime(w.end)} • Confidence: ${confPct}%`;
 
     span.addEventListener("click", () => {
       audioPlayer.currentTime = w.start;
@@ -163,6 +215,7 @@ function renderParagraph(data) {
   });
 
   transcriptParagraph.appendChild(frag);
+  applyConfidenceFilter();
 }
 
 function syncWordHighlight(now) {
@@ -171,6 +224,7 @@ function syncWordHighlight(now) {
 
   let matchIdx = -1;
   for (let i = 0; i < words.length; i++) {
+    if (wordEls[i]?.classList.contains("hidden-word")) continue;
     if (now >= words[i].start && now <= words[i].end) {
       matchIdx = i;
       break;
@@ -271,14 +325,14 @@ function downloadBlob(content, filename, mime) {
 
 copyTextBtn.addEventListener("click", async () => {
   if (!lastResult) return;
-  await navigator.clipboard.writeText(lastResult.full_text || "");
+  await navigator.clipboard.writeText(getActiveText());
   copyTextBtn.textContent = "Copied!";
   setTimeout(() => (copyTextBtn.textContent = "Copy Text"), 1500);
 });
 
 downloadTxtBtn.addEventListener("click", () => {
   if (!lastResult) return;
-  downloadBlob(lastResult.full_text || "", "transcript.txt", "text/plain;charset=utf-8");
+  downloadBlob(getActiveText(), "transcript.txt", "text/plain;charset=utf-8");
 });
 
 downloadSrtBtn.addEventListener("click", () => {

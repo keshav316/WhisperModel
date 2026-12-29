@@ -1,1 +1,5 @@
-"""Whisper v6-ultra-pro Transcription & Diarization API package."""
+"""Whisper Transcription API package."""
+
+import os
+
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")

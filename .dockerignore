@@ -1,0 +1,9 @@
+.git
+.env
+.venv
+venv
+__pycache__
+*.py[cod]
+*.zip
+models/whisper-tiny-hindi-lora-v6-ultra-pro-v2
+models/whisper-tiny-hinglish-lora-v7

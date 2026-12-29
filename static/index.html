@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Whisper v6-ultra-pro | Synced Word Transcription</title>
-  <link rel="stylesheet" href="/static/styles.css?v=5" />
+  <title>Whisper v6-ultra-pro | Word-Synced Transcription</title>
+  <link rel="stylesheet" href="/static/styles.css?v=7" />
 </head>
 <body>
   <div class="app-shell">
@@ -12,14 +12,14 @@
       <div class="brand">
         <div class="brand-badge">ASR</div>
         <div>
-          <h1>Whisper <span>v6-ultra-pro</span></h1>
-          <p class="subtitle">Hinglish / Hindi LoRA + Silero VAD • Word-Synced Playback</p>
+          <h1>Whisper <span>LoRA Studio</span></h1>
+          <p class="subtitle">v6-ultra-pro Hindi + Silero VAD • Word-Synced Playback</p>
         </div>
       </div>
     </header>
 
     <main class="workspace">
-      <!-- Upload Card -->
+      <!-- Upload & Model Controls Card -->
       <section class="card upload-card">
         <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload audio file">
           <input id="audioFileInput" type="file" accept="audio/*,video/*" hidden />
@@ -30,8 +30,29 @@
           <div id="selectedFileInfo" class="file-info">Supports .m4a, .wav, .mp3, .ogg, .flac, .webm</div>
         </div>
 
-        <div class="options-row">
-          <span class="hint-text">Auto-transcribes on upload. Click any word below to jump to that moment.</span>
+        <div class="controls-grid">
+          <div class="control-group"><span class="control-label">Model</span><span>v6-ultra-pro (fixed)</span></div>
+
+          <div class="control-group threshold-group">
+            <div class="threshold-header">
+              <span class="control-label">Confidence Threshold</span>
+              <span id="thresholdValue" class="threshold-badge">50%</span>
+            </div>
+            <input
+              id="thresholdSlider"
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value="0.5"
+            />
+          </div>
+
+          <label class="toggle-label">
+            <input id="hideLowConfToggle" type="checkbox" checked />
+            <span>Hide words below threshold</span>
+          </label>
+
           <button id="transcribeBtn" class="btn btn-primary" type="button" disabled>
             Re-transcribe
           </button>
@@ -39,7 +60,7 @@
 
         <div id="progressBarWrap" class="progress-wrap hidden">
           <div class="spinner"></div>
-          <span id="progressText">Transcribing audio with v6-ultra-pro...</span>
+          <span id="progressText">Transcribing audio...</span>
         </div>
 
         <div id="errorBanner" class="banner banner-error hidden"></div>
@@ -88,6 +109,6 @@
     </main>
   </div>
 
-  <script src="/static/app.js?v=5"></script>
+  <script src="/static/app.js?v=11"></script>
 </body>
 </html>

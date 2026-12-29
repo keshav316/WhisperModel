@@ -17,12 +17,8 @@ class Settings:
     """Immutable runtime settings for the transcription service."""
 
     hf_token: str = os.getenv("HF_TOKEN", "").strip()
-    model_dir: Path = Path(
-        os.getenv(
-            "MODEL_DIR",
-            str(BASE_DIR / "models" / "whisper-tiny-hindi-lora-v6-ultra-pro"),
-        )
-    )
+    models_dir: Path = Path(os.getenv("MODELS_DIR", str(BASE_DIR / "models")))
+    default_model: str = "whisper-tiny-hindi-lora-v6-ultra-pro"
     sample_rate: int = 16000
     max_chunk_s: float = float(os.getenv("MAX_CHUNK_S", "12.0"))
     merge_gap_s: float = float(os.getenv("MERGE_GAP_S", "0.6"))

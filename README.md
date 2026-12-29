@@ -16,12 +16,13 @@ FastAPI service and interactive web UI for transcribing Hinglish / Hindi audio u
 
 ## Quick Start
 
-1. Ensure `.env` contains `HF_TOKEN`.
+1. Optionally copy `.env.example` to `.env`. `HF_TOKEN` is optional because the configured Hugging Face base model is public.
 2. Start the FastAPI server:
    ```bash
    uvicorn app.main:app --host 0.0.0.0 --port 8000
    ```
 3. Open `http://localhost:8000` in your browser and upload an audio file.
+   Confidence filtering defaults to 50%; adjust the slider to change the minimum word confidence.
 
 ## API Usage
 
@@ -31,3 +32,9 @@ curl -X POST "http://localhost:8000/api/v1/transcribe" \
 ```
 
 Interactive Swagger docs are available at `http://localhost:8000/docs`.
+
+## Deploy on Render
+
+This repository includes a Dockerfile and `render.yaml` Blueprint. In Render, create a new **Blueprint** from the repository and deploy the `transcribe-finetuned-model` web service. The container installs `ffmpeg` and CPU-only PyTorch, serves on Render's `PORT`, and includes only the active v6 adapter. The Blueprint uses the Singapore region and the `1c-2g` compute plan; the free 512 MB plan is too small for loading PyTorch and Whisper reliably.
+
+`HF_TOKEN` does not need to be added to Render for this model: the local v6 adapter is in the repository and its base model, `collabora/whisper-tiny-hindi`, is public. The app still accepts `HF_TOKEN` if Hugging Face access is needed later. The first startup downloads the base model from Hugging Face, so it needs outbound network access and can take longer than later requests.

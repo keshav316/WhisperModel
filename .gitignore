@@ -4,6 +4,11 @@
 # Archives
 *.zip
 
+# Deploy only the active v6 adapter
+models/*
+!models/whisper-tiny-hindi-lora-v6-ultra-pro/
+!models/whisper-tiny-hindi-lora-v6-ultra-pro/**
+
 # Python
 __pycache__/
 *.py[cod]
