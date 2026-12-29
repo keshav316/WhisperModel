@@ -114,7 +114,18 @@ async function runTranscription() {
       method: "POST",
       body: formData,
     });
-    const data = await res.json();
+    const responseBody = await res.text();
+    let data = {};
+    if (responseBody.trim()) {
+      try {
+        data = JSON.parse(responseBody);
+      } catch {
+        const detail = responseBody.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 240);
+        throw new Error(`Server returned an unreadable response (HTTP ${res.status})${detail ? `: ${detail}` : ". Check the Render service logs."}`);
+      }
+    } else {
+      throw new Error(`Server returned an empty response (HTTP ${res.status}). Check the Render service logs for a crash or restart.`);
+    }
     if (!res.ok) {
       throw new Error(data.detail || `Request failed (${res.status})`);
     }

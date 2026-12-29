@@ -12,6 +12,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile, st
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from app.config import BASE_DIR, settings
 from app.pipeline import transcription_service
@@ -126,10 +127,11 @@ async def transcribe_audio(
             )
 
         try:
-            result = transcription_service.transcribe_file(
-                input_path=input_path,
-                model_name=model_name,
-                confidence_threshold=confidence_threshold,
+            result = await run_in_threadpool(
+                transcription_service.transcribe_file,
+                input_path,
+                model_name,
+                confidence_threshold,
             )
             result["filename"] = file.filename
             return result

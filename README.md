@@ -35,6 +35,6 @@ Interactive Swagger docs are available at `http://localhost:8000/docs`.
 
 ## Deploy on Render
 
-This repository includes a Dockerfile and `render.yaml` Blueprint. In Render, create a new **Blueprint** from the repository and deploy the `transcribe-finetuned-model` web service. The container installs `ffmpeg` and CPU-only PyTorch, serves on Render's `PORT`, and includes only the active v6 adapter. The Blueprint uses the Singapore region and the `1c-2g` compute plan; the free 512 MB plan is too small for loading PyTorch and Whisper reliably.
+This repository includes a Dockerfile and `render.yaml` Blueprint. In Render, create a new **Blueprint** from the repository and deploy the `transcribe-finetuned-model` web service. The container installs `ffmpeg` and CPU-only PyTorch, serves on Render's `PORT`, and includes only the active v6 adapter. The Blueprint uses the Singapore region and the `1c-2g` compute plan; the free 512 MB plan is too small for loading PyTorch and Whisper reliably. Render uses greedy decoding (`NUM_BEAMS=1`) to reduce CPU memory use; local runs keep the default beam width of 5.
 
 `HF_TOKEN` does not need to be added to Render for this model: the local v6 adapter is in the repository and its base model, `collabora/whisper-tiny-hindi`, is public. The app still accepts `HF_TOKEN` if Hugging Face access is needed later. The first startup downloads the base model from Hugging Face, so it needs outbound network access and can take longer than later requests.
