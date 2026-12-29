@@ -172,6 +172,7 @@ class TranscriptionService:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
+        self._inference_lock = threading.Lock()
         self._device = "cuda" if torch.cuda.is_available() else "cpu"
         self._vad_model: Any | None = None
         self._models: dict[str, LoadedModel] = {}
@@ -263,8 +264,12 @@ class TranscriptionService:
     @staticmethod
     def _load_weights(base_id: str, adapter_dir: Path, device: str, token: str | None):
         """Load a fresh base model and merge its adapter on the requested device."""
-        base_model = WhisperForConditionalGeneration.from_pretrained(base_id, token=token)
-        whisper_model = PeftModel.from_pretrained(base_model, str(adapter_dir)).merge_and_unload()
+        base_model = WhisperForConditionalGeneration.from_pretrained(
+            base_id, token=token, low_cpu_mem_usage=True
+        )
+        whisper_model = PeftModel.from_pretrained(
+            base_model, str(adapter_dir), low_cpu_mem_usage=True
+        ).merge_and_unload()
         whisper_model.generation_config.forced_decoder_ids = None
         return whisper_model.to(device).eval()
 
@@ -352,6 +357,18 @@ class TranscriptionService:
         model_name: str | None = None,
         confidence_threshold: float = 0.5,
     ) -> dict[str, Any]:
+        """Serialize model inference to keep concurrent requests within memory limits."""
+        with self._inference_lock:
+            return self._transcribe_file_locked(
+                input_path, model_name, confidence_threshold
+            )
+
+    def _transcribe_file_locked(
+        self,
+        input_path: Path,
+        model_name: str | None,
+        confidence_threshold: float,
+    ) -> dict[str, Any]:
         """Preprocess, chunk with Silero VAD, and transcribe with word-level confidence."""
         t0 = time.perf_counter()
         loaded = self.load(model_name)
@@ -380,6 +397,12 @@ class TranscriptionService:
             settings.max_chunk_s,
             settings.merge_gap_s,
         )
+        logger.info(
+            "Transcribing %.2f seconds of audio in %d chunks on %s.",
+            duration_s,
+            len(chunks),
+            loaded.device,
+        )
 
         if not chunks:
             return {
@@ -398,6 +421,7 @@ class TranscriptionService:
         words: list[dict[str, Any]] = []
 
         for start, end in chunks:
+            logger.info("Transcribing audio chunk %.2f–%.2f seconds.", start, end)
             clip = audio[int(start * sr) : int(end * sr)]
             if len(clip) == 0:
                 continue
