@@ -4,9 +4,9 @@ FastAPI service and interactive web UI for transcribing Hinglish / Hindi audio u
 
 ## Features
 
-- **Exact `v6-ultra-pro` pipeline** from `transcribe_SampleAudio.ipynb`:
+- **`v6-ultra-pro` pipeline**:
   - `ffmpeg` preprocessing (`highpass=f=80,loudnorm=I=-20:TP=-2`, 16 kHz mono)
-  - Silero VAD chunking (`max_chunk_s=12.0`, `merge_gap_s=0.6`, `vad_threshold=0.35`)
+  - Silero VAD chunking through ONNX Runtime (`max_chunk_s=12.0`, `merge_gap_s=0.6`, `vad_threshold=0.35`)
   - Beam search decoding (`num_beams=5`, `no_repeat_ngram_size=4`, `language="hindi"`) and `<tag>` cleanup
 - **Interactive Word-Synced UI**:
   - Upload any audio file (`.m4a`, `.wav`, `.mp3`, `.ogg`, `.flac`, `.webm`)

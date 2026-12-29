@@ -197,7 +197,9 @@ class TranscriptionService:
 
     def _ensure_vad(self) -> Any:
         if self._vad_model is None:
-            self._vad_model = load_silero_vad()
+            # ONNX keeps VAD loading independent of TorchScript APIs removed
+            # from newer PyTorch releases. Whisper itself still uses PyTorch.
+            self._vad_model = load_silero_vad(onnx=True)
         return self._vad_model
 
     def load(self, model_name: str | None = None) -> LoadedModel:
